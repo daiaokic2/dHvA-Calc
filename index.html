@@ -127,6 +127,14 @@
     pointer-events: none;
     display: none;
   }
+  #zoombox {
+    position: absolute;
+    border: 1px dashed #2563eb;
+    background: rgba(37, 99, 235, 0.08);
+    pointer-events: none;
+    display: none;
+  }
+  button:disabled { opacity: 0.45; cursor: default; filter: none; }
   #readout {
     font-variant-numeric: tabular-nums;
     font-size: 12px;
@@ -195,14 +203,9 @@
   <section class="card">
     <h2>dHvA simulation</h2>
     <div class="params" id="params"></div>
+    <div class="params" id="params_field" style="margin-top:6px;padding-top:8px;border-top:1px solid var(--border)"></div>
 
     <div class="controls">
-      <div class="grp">
-        <label for="s_hmin">Field range (T)</label>
-        <input id="s_hmin" type="text" value="1">
-        <span>–</span>
-        <input id="s_hmax" type="text" value="15">
-      </div>
       <div class="grp">
         <label for="s_xaxis">x axis</label>
         <select id="s_xaxis">
@@ -233,6 +236,7 @@
       <div class="grp"><input id="s_env" type="checkbox" checked><label for="s_env">Envelope</label></div>
       <div class="spacer"></div>
       <div class="grp">
+        <button id="s_auto" class="ghost" type="button" title="Reset zoom (or double-click the graph)">Autoscale</button>
         <button id="s_csv" class="ghost" type="button">CSV</button>
         <button id="s_png" class="ghost" type="button">PNG</button>
       </div>
@@ -241,7 +245,9 @@
     <div class="plotwrap">
       <canvas id="plot"></canvas>
       <div id="vline"></div>
+      <div id="zoombox"></div>
     </div>
+    <p class="note">Drag on the graph to zoom (drag horizontally for x only, vertically for y only). Double-click or press Autoscale to reset.</p>
     <div id="readout">&nbsp;</div>
     <div id="siminfo"></div>
 
@@ -379,6 +385,8 @@ const simDefs = [
   { id: "modu",  label: "Mod. field h (Oe)", value: 50,             min: 0.1,   max: 1e4,  log: true },
   { id: "g",     label: "g factor",         value: 2,               min: 0,     max: 10,   log: false },
   { id: "gamma", label: "Phase γ",          value: 0.5,             min: 0,     max: 1,    log: false },
+  { id: "hmin",  label: "H<sub>min</sub> (T)", value: 1,            min: 0.1,   max: 60,   log: false, field: true },
+  { id: "hmax",  label: "H<sub>max</sub> (T)", value: 15,           min: 0.1,   max: 60,   log: false, field: true },
 ];
 const simEl = {};
 function toSlider(d, v) {
@@ -398,7 +406,7 @@ simDefs.forEach((d) => {
   row.innerHTML = `<label for="s_${d.id}">${d.label}</label>
     <input id="s_${d.id}" type="text">
     <input id="s_${d.id}_r" type="range" min="0" max="1000" step="1" aria-label="${d.id}">`;
-  paramsBox.appendChild(row);
+  (d.field ? $("params_field") : paramsBox).appendChild(row);
   const text = row.querySelector(`#s_${d.id}`), range = row.querySelector(`#s_${d.id}_r`);
   simEl[d.id] = { text, range, def: d };
   text.value = fmtParam(d, d.value);
@@ -406,11 +414,13 @@ simDefs.forEach((d) => {
   text.addEventListener("input", () => {
     const v = readNum(text);
     if (Number.isFinite(v)) range.value = toSlider(d, v);
+    if (d.field) resetZoom();
     schedule();
   });
   range.addEventListener("input", () => {
     text.value = fmtParam(d, fromSlider(d, +range.value));
     text.classList.remove("bad");
+    if (d.field) resetZoom();
     schedule();
   });
 });
@@ -420,8 +430,8 @@ function setParam(id, v) {
   e.text.classList.remove("bad");
   e.range.value = toSlider(e.def, v);
 }
-["s_hmin", "s_hmax"].forEach((id) => $(id).addEventListener("input", schedule));
-["s_xaxis", "s_bess", "s_env", "s_delta", "s_rs"].forEach((id) => $(id).addEventListener("change", schedule));
+["s_bess", "s_env", "s_delta", "s_rs"].forEach((id) => $(id).addEventListener("change", schedule));
+$("s_xaxis").addEventListener("change", () => { resetZoom(); schedule(); });
 
 $("m_send").addEventListener("click", () => {
   const F = readNum($("m_freq"));
@@ -445,7 +455,7 @@ function schedule() {
 function runSim() {
   const p = {};
   for (const id in simEl) p[id] = readNum(simEl[id].text);
-  let Hmin = readNum($("s_hmin")), Hmax = readNum($("s_hmax"));
+  let Hmin = p.hmin, Hmax = p.hmax;
   const errs = [];
   if (!(p.freq > 0)) errs.push("F > 0");
   if (!(p.mstar > 0)) errs.push("m* > 0");
@@ -539,13 +549,31 @@ function draw() {
   const showEnv = $("s_env").checked;
   const { H, A, E, N } = sim;
   const toX = xmode === "H" ? (h) => h / 1e4 : (h) => 1e4 / h;
-  const xmin = xmode === "H" ? sim.Hmin : 1 / sim.Hmax;
-  const xmax = xmode === "H" ? sim.Hmax : 1 / sim.Hmin;
+  let xmin = xmode === "H" ? sim.Hmin : 1 / sim.Hmax;
+  let xmax = xmode === "H" ? sim.Hmax : 1 / sim.Hmin;
+  if (zoom && zoom.x) [xmin, xmax] = zoom.x;
 
-  let maxAbs = 0;
-  for (let i = 0; i < N; i++) { const a = showEnv ? E[i] : Math.abs(A[i]); if (a > maxAbs) maxAbs = a; }
-  if (!(maxAbs > 0)) maxAbs = 1;
-  const ymax = maxAbs * 1.06, ymin = -ymax;
+  // visible index range (H is ascending)
+  const Hlo = xmode === "H" ? xmin * 1e4 : 1e4 / xmax;
+  const Hhi = xmode === "H" ? xmax * 1e4 : (xmin > 0 ? 1e4 / xmin : Infinity);
+  const i0 = Math.max(0, lowerBound(H, Hlo) - 1);
+  const i1 = Math.min(N - 1, lowerBound(H, Hhi));
+
+  let ymin, ymax;
+  if (zoom && zoom.y) {
+    [ymin, ymax] = zoom.y;
+  } else {
+    let maxAbs = 0;
+    for (let i = i0; i <= i1; i++) {
+      const hx = H[i];
+      if (hx < Hlo || hx > Hhi) continue;
+      const a = showEnv ? E[i] : Math.abs(A[i]);
+      if (a > maxAbs) maxAbs = a;
+    }
+    if (!(maxAbs > 0)) maxAbs = 1;
+    ymax = maxAbs * 1.06; ymin = -ymax;
+  }
+  $("s_auto").disabled = !zoom;
 
   const pw = W - M.l - M.r, ph = Ht - M.t - M.b;
   const px = (x) => M.l + (x - xmin) / (xmax - xmin) * pw;
@@ -570,7 +598,7 @@ function draw() {
   yt.ticks.forEach((v) => {
     const y = Math.round(py(v)) + 0.5;
     ctx.beginPath(); ctx.moveTo(M.l, y); ctx.lineTo(M.l + pw, y); ctx.stroke();
-    ctx.fillText(tickLabel(v, yt.step, ymax), M.l - 6, y);
+    ctx.fillText(tickLabel(v, yt.step, Math.max(Math.abs(ymin), Math.abs(ymax))), M.l - 6, y);
   });
   // zero line
   ctx.strokeStyle = "#c7ccd3";
@@ -595,15 +623,15 @@ function draw() {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
     ctx.beginPath();
     const cols = Math.ceil(pw);
-    if (N <= 4 * cols) {
-      for (let i = 0; i < N; i++) {
+    if (i1 - i0 + 1 <= 4 * cols) {
+      for (let i = i0; i <= i1; i++) {
         const x = px(toX(H[i])), y = py(getY(i));
-        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        i > i0 ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
       }
     } else { // min/max decimation per pixel column
       const mn = new Float64Array(cols + 1).fill(Infinity);
       const mx = new Float64Array(cols + 1).fill(-Infinity);
-      for (let i = 0; i < N; i++) {
+      for (let i = i0; i <= i1; i++) {
         const c = Math.round((toX(H[i]) - xmin) / (xmax - xmin) * cols);
         if (c < 0 || c > cols) continue;
         const v = getY(i);
@@ -627,6 +655,63 @@ function draw() {
   series((i) => A[i], "#2563eb", 1.2);
   ctx.restore();
 }
+
+function lowerBound(arr, v) { // first index with arr[i] >= v
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < v) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+// ---------------- zoom ----------------
+let zoom = null; // { x: [xmin, xmax] | null, y: [ymin, ymax] | null }
+let drag = null;
+const zoombox = $("zoombox");
+function resetZoom() { zoom = null; }
+function clampToPlot(ev) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.min(M.l + view.pw, Math.max(M.l, ev.clientX - rect.left)),
+    y: Math.min(M.t + view.ph, Math.max(M.t, ev.clientY - rect.top)),
+  };
+}
+const pxToX = (px) => view.xmin + (px - M.l) / view.pw * (view.xmax - view.xmin);
+const pyToY = (py) => view.ymax - (py - M.t) / view.ph * (view.ymax - view.ymin);
+
+canvas.addEventListener("mousedown", (ev) => {
+  if (ev.button !== 0 || !sim || !view) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+  if (mx < M.l || mx > M.l + view.pw || my < M.t || my > M.t + view.ph) return;
+  drag = { x0: mx, y0: my, x1: mx, y1: my };
+  ev.preventDefault();
+});
+window.addEventListener("mousemove", (ev) => {
+  if (!drag) return;
+  const p = clampToPlot(ev);
+  drag.x1 = p.x; drag.y1 = p.y;
+  const l = Math.min(drag.x0, drag.x1), t = Math.min(drag.y0, drag.y1);
+  zoombox.style.display = "block";
+  zoombox.style.left = (canvas.offsetLeft + l) + "px";
+  zoombox.style.top = (canvas.offsetTop + t) + "px";
+  zoombox.style.width = Math.abs(drag.x1 - drag.x0) + "px";
+  zoombox.style.height = Math.abs(drag.y1 - drag.y0) + "px";
+});
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  zoombox.style.display = "none";
+  const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+  if (w < 6 && h < 6) return; // a click, not a drag
+  const nx = [pxToX(Math.min(d.x0, d.x1)), pxToX(Math.max(d.x0, d.x1))];
+  const ny = [pyToY(Math.max(d.y0, d.y1)), pyToY(Math.min(d.y0, d.y1))];
+  if (h < 6) zoom = { x: nx, y: null };                       // x only; y autoscales to the new window
+  else if (w < 6) zoom = { x: zoom && zoom.x ? zoom.x : null, y: ny }; // y only
+  else zoom = { x: nx, y: ny };
+  if (!zoom.x && !zoom.y) zoom = null;
+  draw();
+});
+canvas.addEventListener("dblclick", () => { resetZoom(); draw(); });
+$("s_auto").addEventListener("click", () => { resetZoom(); draw(); });
 
 // cursor readout
 const vline = $("vline");
