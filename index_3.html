@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dHvA Calc</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #d9dde3;
+    --accent: #2563eb;
+    --accent-weak: #dbe6fd;
+    --bad: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  header { padding: 16px 24px 4px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  main {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 16px;
+    padding: 16px 24px 24px;
+    align-items: start;
+  }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px 16px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  .row {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .row label, .row span { color: var(--text); }
+  input[type=text], select {
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    background: #fff;
+  }
+  input[type=text]:focus, select:focus { outline: 2px solid var(--accent-weak); border-color: var(--accent); }
+  input.bad { border-color: var(--bad); background: #fef2f2; }
+  output {
+    display: block;
+    padding: 5px 8px;
+    background: #f3f4f6;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+    min-height: 28px;
+  }
+  .sep { border: 0; border-top: 1px dashed var(--border); margin: 10px 0; }
+  button {
+    font: inherit;
+    padding: 6px 12px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button.ghost { background: #fff; color: var(--accent); }
+  button:hover { filter: brightness(1.05); }
+  .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; line-height: 1.5; }
+
+  /* simulation */
+  .params {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    gap: 4px 24px;
+  }
+  .prow {
+    display: grid;
+    grid-template-columns: 130px 110px 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    margin: 10px 0 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .controls .grp { display: flex; align-items: center; gap: 6px; }
+  .controls input[type=text] { width: 80px; }
+  .controls select { width: auto; }
+  .controls .spacer { flex: 1; }
+  .plotwrap { position: relative; }
+  canvas#plot {
+    width: 100%;
+    height: 460px;
+    display: block;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: crosshair;
+  }
+  #vline {
+    position: absolute;
+    top: 1px;
+    width: 1px;
+    background: rgba(220, 38, 38, 0.6);
+    pointer-events: none;
+    display: none;
+  }
+  #readout {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--text);
+    margin-top: 6px;
+    min-height: 18px;
+  }
+  #siminfo { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  #siminfo .warn { color: var(--bad); }
+  details { margin-top: 12px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+  details summary { cursor: pointer; color: var(--text); }
+  code { background: #f3f4f6; padding: 1px 4px; border-radius: 4px; }
+  footer { padding: 0 24px 24px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>dHvA Calc</h1>
+  <p>Modulation field &amp; period calculator / dHvA waveform simulation based on the Lifshitz–Kosevich formula / Fermi surface conversion (CGS units)</p>
+</header>
+
+<main>
+  <div class="side">
+    <!-- 1. Modulation field & period -->
+    <section class="card">
+      <h2>Calc Modulation Field &amp; Period</h2>
+      <div class="row"><label for="m_field">Field (T)</label><input id="m_field" type="text" value="10"></div>
+      <div class="row"><label for="m_freq">Freq F (Oe)</label><input id="m_freq" type="text" value="1.0000e+7"></div>
+      <div class="row"><label for="m_sr">Sweep rate (T/min)</label><input id="m_sr" type="text" value="0.1"></div>
+      <div class="row"><label for="m_harm">Detection harmonic</label>
+        <select id="m_harm">
+          <option value="1">1ω (J₁)</option>
+          <option value="2" selected>2ω (J₂)</option>
+          <option value="3">3ω (J₃)</option>
+          <option value="4">4ω (J₄)</option>
+          <option value="5">5ω (J₅)</option>
+        </select>
+      </div>
+      <hr class="sep">
+      <div class="row"><span>Mod. Field (Oe)</span><output id="m_modu"></output></div>
+      <div class="row"><span>ΔH / cycle (Oe)</span><output id="m_dh"></output></div>
+      <div class="row"><span>Period (sec)</span><output id="m_period"></output></div>
+      <button id="m_send" class="ghost" type="button">→ Send F, mod. field &amp; harmonic to simulation</button>
+      <p class="note">Optimal modulation field h = x<sub>k</sub>·H²/(2πF), where x<sub>k</sub> is the first maximum of J<sub>k</sub>(x)
+        (J₁: 1.841, J₂: 3.054, J₃: 4.201, J₄: 5.318, J₅: 6.416).<br>
+        Period is the time needed to sweep (upward) from H to H', where 1/H' = 1/H − 1/F.</p>
+    </section>
+
+    <!-- 3. Fermi surface -->
+    <section class="card">
+      <h2>Calc Fermi Surface</h2>
+      <div class="row"><label for="fs_F">Freq F (Oe)</label><input id="fs_F" type="text" value="1.0000e+7"></div>
+      <div class="row"><label for="fs_kF">k<sub>F</sub> (1/cm)</label><input id="fs_kF" type="text"></div>
+      <div class="row"><label for="fs_S">S<sub>F</sub> (1/cm²)</label><input id="fs_S" type="text"></div>
+      <div class="row"><label for="fs_V">Vol (spherical FS) (1/cm³)</label><input id="fs_V" type="text"></div>
+      <hr class="sep">
+      <div class="row"><span>F (T)</span><output id="fs_FT"></output></div>
+      <div class="row"><span>k<sub>F</sub> (1/Å)</span><output id="fs_kFA"></output></div>
+      <div class="row"><span>n (cm⁻³, spin-degen.)</span><output id="fs_n"></output></div>
+      <p class="note">Edit any field and the others are converted. S = 2πeF/(ħc), k<sub>F</sub> = (S/π)<sup>1/2</sup>, V = (4/3)πk<sub>F</sub>³, n = 2V/(2π)³.</p>
+    </section>
+  </div>
+
+  <!-- 2. dHvA simulation -->
+  <section class="card">
+    <h2>dHvA simulation</h2>
+    <div class="params" id="params"></div>
+
+    <div class="controls">
+      <div class="grp">
+        <label for="s_hmin">Field range (T)</label>
+        <input id="s_hmin" type="text" value="1">
+        <span>–</span>
+        <input id="s_hmax" type="text" value="15">
+      </div>
+      <div class="grp">
+        <label for="s_xaxis">x axis</label>
+        <select id="s_xaxis">
+          <option value="H">H (T)</option>
+          <option value="invH">1/H (1/T)</option>
+        </select>
+      </div>
+      <div class="grp">
+        <label for="s_bess">Detection</label>
+        <select id="s_bess">
+          <option value="0">None (M itself)</option>
+          <option value="1">1ω: J₁</option>
+          <option value="2" selected>2ω: J₂</option>
+          <option value="3">3ω: J₃</option>
+          <option value="4">4ω: J₄</option>
+          <option value="5">5ω: J₅</option>
+        </select>
+      </div>
+      <div class="grp">
+        <label for="s_delta">Phase δ</label>
+        <select id="s_delta">
+          <option value="-1" selected>−π/4 (max. cross-section)</option>
+          <option value="1">+π/4 (min. cross-section)</option>
+          <option value="0">0 (2D)</option>
+        </select>
+      </div>
+      <div class="grp"><input id="s_rs" type="checkbox" checked><label for="s_rs">Spin factor R<sub>S</sub></label></div>
+      <div class="grp"><input id="s_env" type="checkbox" checked><label for="s_env">Envelope</label></div>
+      <div class="spacer"></div>
+      <div class="grp">
+        <button id="s_csv" class="ghost" type="button">CSV</button>
+        <button id="s_png" class="ghost" type="button">PNG</button>
+      </div>
+    </div>
+
+    <div class="plotwrap">
+      <canvas id="plot"></canvas>
+      <div id="vline"></div>
+    </div>
+    <div id="readout">&nbsp;</div>
+    <div id="siminfo"></div>
+
+    <details>
+      <summary>Formulas</summary>
+      M̃(H) ∝ H<sup>1/2</sup> · R<sub>T</sub> · R<sub>D</sub> · R<sub>S</sub> · sin φ,&nbsp;&nbsp; φ = 2π(F/H − γ) + δ<br>
+      R<sub>T</sub> = X/sinh X,&nbsp; X = 2π²k<sub>B</sub>T m*m₀c/(eħH)<br>
+      R<sub>D</sub> = exp(−2π²k<sub>B</sub>T<sub>D</sub> m*m₀c/(eħH))<br>
+      R<sub>S</sub> = cos(π g m*/2) (R<sub>S</sub> = 1 when unchecked)<br>
+      With field modulation H → H + h cos ωt, the Jacobi–Anger expansion gives the kω component, with x = 2πFh/H²:<br>
+      &nbsp;&nbsp;even k: (−1)<sup>k/2</sup> J<sub>k</sub>(x) sin φ,&nbsp; odd k: (−1)<sup>(k+1)/2</sup> J<sub>k</sub>(x) cos φ (common factor 2 omitted)<br>
+      Odd-harmonic detection therefore shifts the phase by π/2. "None" shows the oscillatory magnetization M̃ itself (sin φ).
+      Only the fundamental (r = 1) is included; dHvA harmonics are not.
+      Points are spaced uniformly in 1/H, and their number is chosen automatically to give at least 40 points per cycle (max. 500,000 points).
+    </details>
+  </section>
+</main>
+
+<footer>Igor Pro procedure <code>Proc_dHvA_Calc</code>, web version. Constants: k<sub>B</sub> = 1.38062e-16, m₀ = 9.10956e-28, ħ = 1.05459e-27, c = 2.997925e10, e = 4.80325e-10 (CGS)</footer>
+
+<script>
+"use strict";
+
+// ---------------- constants (CGS, same as the Igor procedure) ----------------
+const K = { kb: 1.38062e-16, m0: 9.10956e-28, hbar: 1.05459e-27, c: 2.997925e10, e: 4.80325e-10 };
+const C_LK = 2 * Math.PI ** 2 * K.kb * K.m0 * K.c / (K.e * K.hbar); // X = C_LK * m* * T / H  (H in Oe)
+const MAXN = 500000, MINN = 2000, PTS_PER_CYCLE = 40;
+
+const $ = (id) => document.getElementById(id);
+function readNum(el) {
+  const v = parseFloat(String(el.value).trim());
+  const ok = Number.isFinite(v);
+  el.classList.toggle("bad", !ok);
+  return ok ? v : NaN;
+}
+function fmtSci(v, d = 4) { return Number.isFinite(v) ? v.toExponential(d) : "—"; }
+function fmtFix(v, d = 2) { return Number.isFinite(v) ? v.toFixed(d) : "—"; }
+function fmtShort(v) { return String(Number(v.toPrecision(4))); }
+
+// ---------------- Bessel functions ----------------
+function besselJ0(x) {
+  const ax = Math.abs(x);
+  if (ax < 8) {
+    const y = x * x;
+    const a1 = 57568490574.0 + y * (-13362590354.0 + y * (651619640.7 + y * (-11214424.18 + y * (77392.33017 + y * (-184.9052456)))));
+    const a2 = 57568490411.0 + y * (1029532985.0 + y * (9494680.718 + y * (59272.64853 + y * (267.8532712 + y))));
+    return a1 / a2;
+  }
+  const z = 8 / ax, y = z * z, xx = ax - 0.785398164;
+  const a1 = 1.0 + y * (-0.1098628627e-2 + y * (0.2734510407e-4 + y * (-0.2073370639e-5 + y * 0.2093887211e-6)));
+  const a2 = -0.1562499995e-1 + y * (0.1430488765e-3 + y * (-0.6911147651e-5 + y * (0.7621095161e-6 - y * 0.934935152e-7)));
+  return Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * a1 - z * Math.sin(xx) * a2);
+}
+function besselJ1(x) {
+  const ax = Math.abs(x);
+  if (ax < 8) {
+    const y = x * x;
+    const a1 = x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606))))));
+    const a2 = 144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y))));
+    return a1 / a2;
+  }
+  const z = 8 / ax, y = z * z, xx = ax - 2.356194491;
+  const a1 = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * (-0.240337019e-6))));
+  const a2 = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+  const ans = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * a1 - z * Math.sin(xx) * a2);
+  return x < 0 ? -ans : ans;
+}
+// J_n(x) for integer n >= 0: power series for |x| < 12, upward recurrence (stable for x > n) otherwise
+function besselJn(n, x) {
+  if (n === 0) return besselJ0(x);
+  if (n === 1) return besselJ1(x);
+  const ax = Math.abs(x);
+  if (ax < 12) {
+    const h = x / 2, q = h * h;
+    let term = Math.pow(h, n);
+    for (let i = 2; i <= n; i++) term /= i; // (x/2)^n / n!
+    let sum = term;
+    for (let k = 1; k < 80; k++) {
+      term *= -q / (k * (k + n));
+      sum += term;
+      if (Math.abs(term) < 1e-17 * Math.abs(sum)) break;
+    }
+    return sum;
+  }
+  let jm = besselJ0(x), j = besselJ1(x);
+  for (let k = 1; k < n; k++) { const jp = 2 * k / x * j - jm; jm = j; j = jp; }
+  return j;
+}
+// first maximum of J_k(x)
+const X_OPT = { 1: 1.8412, 2: 3.0542, 3: 4.2012, 4: 5.3176, 5: 6.4156 };
+
+// ---------------- 1. modulation field & period ----------------
+function updateMod() {
+  const field = readNum($("m_field")), F = readNum($("m_freq")), SR = readNum($("m_sr"));
+  const H = field * 1e4;
+  const modu = X_OPT[$("m_harm").value] * H * H / (2 * Math.PI * F);
+  const inv = 1 / H - 1 / F;
+  const Hn = inv > 0 ? 1 / inv : NaN;
+  const dH = Hn - H;
+  const period = SR > 0 ? dH / (SR * 1e4 / 60) : NaN;
+  $("m_modu").textContent = F > 0 ? fmtFix(modu, 2) : "—";
+  $("m_dh").textContent = Number.isFinite(dH) ? fmtFix(dH, 2) : "—";
+  $("m_period").textContent = Number.isFinite(period) && period > 0 ? fmtFix(period, 2) : "—";
+}
+["m_field", "m_freq", "m_sr"].forEach((id) => $(id).addEventListener("input", updateMod));
+$("m_harm").addEventListener("change", updateMod);
+
+// ---------------- 3. Fermi surface ----------------
+const fsIds = { F: "fs_F", kF: "fs_kF", S: "fs_S", V: "fs_V" };
+function fsUpdate(src) {
+  const v = readNum($(fsIds[src]));
+  if (!(v > 0)) { $(fsIds[src]).classList.add("bad"); return; }
+  const a = K.hbar * K.c / (2 * Math.PI * K.e); // F = a * S
+  let F, kF, S, V;
+  if (src === "F") { F = v; S = F / a; kF = Math.sqrt(S / Math.PI); V = 4 / 3 * Math.PI * kF ** 3; }
+  else if (src === "kF") { kF = v; S = Math.PI * kF * kF; F = a * S; V = 4 / 3 * Math.PI * kF ** 3; }
+  else if (src === "S") { S = v; kF = Math.sqrt(S / Math.PI); F = a * S; V = 4 / 3 * Math.PI * kF ** 3; }
+  else { V = v; kF = Math.cbrt(3 * V / (4 * Math.PI)); S = Math.PI * kF * kF; F = a * S; }
+  const vals = { F, kF, S, V };
+  for (const k in fsIds) {
+    if (k !== src) { $(fsIds[k]).value = fmtSci(vals[k]); $(fsIds[k]).classList.remove("bad"); }
+  }
+  $("fs_FT").textContent = fmtShort(F / 1e4);
+  $("fs_kFA").textContent = fmtSci(kF * 1e-8, 4);
+  $("fs_n").textContent = fmtSci(2 * V / (2 * Math.PI) ** 3, 4);
+}
+for (const k in fsIds) $(fsIds[k]).addEventListener("input", () => fsUpdate(k));
+
+// ---------------- 2. simulation parameters ----------------
+const simDefs = [
+  { id: "freq",  label: "Freq F (Oe)",      value: 1e7,  sci: true, min: 1e5,   max: 1e9,  log: true },
+  { id: "mstar", label: "m* (m₀)",          value: 1,               min: 0.01,  max: 100,  log: true },
+  { id: "temp",  label: "T (K)",            value: 0.5,             min: 0.005, max: 50,   log: true },
+  { id: "TD",    label: "Dingle T<sub>D</sub> (K)", value: 0.5,     min: 0,     max: 5,    log: false },
+  { id: "modu",  label: "Mod. field h (Oe)", value: 50,             min: 0.1,   max: 1e4,  log: true },
+  { id: "g",     label: "g factor",         value: 2,               min: 0,     max: 10,   log: false },
+  { id: "gamma", label: "Phase γ",          value: 0.5,             min: 0,     max: 1,    log: false },
+];
+const simEl = {};
+function toSlider(d, v) {
+  let t = d.log ? (v <= d.min ? 0 : Math.log(v / d.min) / Math.log(d.max / d.min)) : (v - d.min) / (d.max - d.min);
+  return Math.round(Math.min(1, Math.max(0, t)) * 1000);
+}
+function fromSlider(d, s) {
+  const t = s / 1000;
+  return d.log ? d.min * Math.pow(d.max / d.min, t) : d.min + (d.max - d.min) * t;
+}
+function fmtParam(d, v) { return d.sci ? v.toExponential(4) : fmtShort(v); }
+
+const paramsBox = $("params");
+simDefs.forEach((d) => {
+  const row = document.createElement("div");
+  row.className = "prow";
+  row.innerHTML = `<label for="s_${d.id}">${d.label}</label>
+    <input id="s_${d.id}" type="text">
+    <input id="s_${d.id}_r" type="range" min="0" max="1000" step="1" aria-label="${d.id}">`;
+  paramsBox.appendChild(row);
+  const text = row.querySelector(`#s_${d.id}`), range = row.querySelector(`#s_${d.id}_r`);
+  simEl[d.id] = { text, range, def: d };
+  text.value = fmtParam(d, d.value);
+  range.value = toSlider(d, d.value);
+  text.addEventListener("input", () => {
+    const v = readNum(text);
+    if (Number.isFinite(v)) range.value = toSlider(d, v);
+    schedule();
+  });
+  range.addEventListener("input", () => {
+    text.value = fmtParam(d, fromSlider(d, +range.value));
+    text.classList.remove("bad");
+    schedule();
+  });
+});
+function setParam(id, v) {
+  const e = simEl[id];
+  e.text.value = fmtParam(e.def, v);
+  e.text.classList.remove("bad");
+  e.range.value = toSlider(e.def, v);
+}
+["s_hmin", "s_hmax"].forEach((id) => $(id).addEventListener("input", schedule));
+["s_xaxis", "s_bess", "s_env", "s_delta", "s_rs"].forEach((id) => $(id).addEventListener("change", schedule));
+
+$("m_send").addEventListener("click", () => {
+  const F = readNum($("m_freq"));
+  const field = readNum($("m_field"));
+  const k = $("m_harm").value;
+  if (F > 0) setParam("freq", F);
+  if (F > 0 && field > 0) setParam("modu", X_OPT[k] * (field * 1e4) ** 2 / (2 * Math.PI * F));
+  $("s_bess").value = k;
+  schedule();
+});
+
+// ---------------- simulation ----------------
+let sim = null;
+let pending = false;
+function schedule() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; runSim(); });
+}
+
+function runSim() {
+  const p = {};
+  for (const id in simEl) p[id] = readNum(simEl[id].text);
+  let Hmin = readNum($("s_hmin")), Hmax = readNum($("s_hmax"));
+  const errs = [];
+  if (!(p.freq > 0)) errs.push("F > 0");
+  if (!(p.mstar > 0)) errs.push("m* > 0");
+  if (!(p.temp >= 0)) errs.push("T ≥ 0");
+  if (!(p.TD >= 0)) errs.push("T_D ≥ 0");
+  if (!(p.modu >= 0)) errs.push("h ≥ 0");
+  if (!Number.isFinite(p.g)) errs.push("g");
+  if (!Number.isFinite(p.gamma)) errs.push("γ");
+  if (!(Hmin > 0 && Hmax > 0) || Hmin === Hmax) errs.push("0 < H_min ≠ H_max");
+  if (errs.length) {
+    $("siminfo").innerHTML = `<span class="warn">Please check the input values: ${errs.join(", ")}</span>`;
+    return;
+  }
+  if (Hmin > Hmax) [Hmin, Hmax] = [Hmax, Hmin];
+
+  const order = parseInt($("s_bess").value, 10);       // 0 = no modulation
+  const kSign = order === 0 ? 1 : (order % 2 === 0 ? (-1) ** (order / 2) : (-1) ** ((order + 1) / 2));
+  const useRS = $("s_rs").checked;
+  const RS = useRS ? Math.cos(Math.PI * p.g * p.mstar / 2) : 1;
+  const delta = parseInt($("s_delta").value, 10) * Math.PI / 4;
+  const phase0 = -2 * Math.PI * p.gamma + delta;
+  const invA = 1 / (Hmin * 1e4), invB = 1 / (Hmax * 1e4); // Oe^-1
+  const cycles = p.freq * (invA - invB);
+  let N = Math.ceil(cycles * PTS_PER_CYCLE);
+  const capped = N > MAXN;
+  N = Math.min(MAXN, Math.max(MINN, N));
+
+  const H = new Float64Array(N), A = new Float64Array(N), E = new Float64Array(N);
+  const cT = C_LK * p.mstar * p.temp, cD = C_LK * p.mstar * p.TD, cB = 2 * Math.PI * p.freq * p.modu;
+  const twoPiF = 2 * Math.PI * p.freq;
+  for (let i = 0; i < N; i++) {
+    const inv = invA - (invA - invB) * i / (N - 1); // ascending H
+    const h = 1 / inv;
+    const X = cT * inv;
+    const RT = X < 1e-8 ? 1 : X / Math.sinh(X);
+    const RD = Math.exp(-cD * inv);
+    const B = order === 0 ? 1 : kSign * besselJn(order, cB * inv * inv);
+    const env = Math.sqrt(h) * RT * RD * RS * B;
+    const phi = twoPiF * inv + phase0;
+    H[i] = h;
+    E[i] = Math.abs(env);
+    A[i] = env * (order % 2 === 1 ? Math.cos(phi) : Math.sin(phi));
+  }
+  sim = { H, A, E, N, invA, invB, Hmin, Hmax, cycles, capped };
+  const warn = capped
+    ? ` <span class="warn">Point limit reached: only ${(N / cycles).toFixed(1)} points per cycle (narrow the field range).</span>`
+    : "";
+  const rsTxt = useRS ? `R<sub>S</sub> = ${RS.toFixed(4)}${Math.abs(RS) < 1e-3 ? " (near spin-zero)" : ""}, ` : "";
+  $("siminfo").innerHTML = `${rsTxt}≈ ${cycles.toFixed(1)} oscillation cycles, ${N.toLocaleString()} points (uniform in 1/H).${warn}`;
+  draw();
+}
+
+// ---------------- plotting ----------------
+const canvas = $("plot");
+const ctx = canvas.getContext("2d");
+const M = { l: 78, r: 18, t: 14, b: 46 };
+let view = null;
+
+function niceTicks(a, b, n) {
+  const span = b - a;
+  if (!(span > 0)) return { ticks: [a], step: 1 };
+  const step0 = span / n;
+  const mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const r = step0 / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  const ticks = [];
+  for (let v = Math.ceil(a / step) * step; v <= b + step * 1e-9; v += step) {
+    ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  }
+  return { ticks, step };
+}
+function tickLabel(v, step, maxAbs) {
+  if (v === 0) return "0";
+  if (maxAbs >= 1e5 || maxAbs < 1e-3) return v.toExponential(Math.max(0, Math.min(3, Math.round(Math.log10(Math.abs(v) / step)))));
+  const dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  return v.toFixed(Math.min(dec, 6));
+}
+
+function draw() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = rect.width, Ht = rect.height;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, Ht);
+  if (!sim) return;
+
+  const xmode = $("s_xaxis").value;
+  const showEnv = $("s_env").checked;
+  const { H, A, E, N } = sim;
+  const toX = xmode === "H" ? (h) => h / 1e4 : (h) => 1e4 / h;
+  const xmin = xmode === "H" ? sim.Hmin : 1 / sim.Hmax;
+  const xmax = xmode === "H" ? sim.Hmax : 1 / sim.Hmin;
+
+  let maxAbs = 0;
+  for (let i = 0; i < N; i++) { const a = showEnv ? E[i] : Math.abs(A[i]); if (a > maxAbs) maxAbs = a; }
+  if (!(maxAbs > 0)) maxAbs = 1;
+  const ymax = maxAbs * 1.06, ymin = -ymax;
+
+  const pw = W - M.l - M.r, ph = Ht - M.t - M.b;
+  const px = (x) => M.l + (x - xmin) / (xmax - xmin) * pw;
+  const py = (y) => M.t + (ymax - y) / (ymax - ymin) * ph;
+  view = { xmin, xmax, ymin, ymax, pw, ph, xmode };
+
+  // grid & ticks
+  ctx.font = "12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.strokeStyle = "#eceef1";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#4b5563";
+  const xt = niceTicks(xmin, xmax, Math.max(3, Math.floor(pw / 90)));
+  const xAbs = Math.max(Math.abs(xmin), Math.abs(xmax));
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  xt.ticks.forEach((v) => {
+    const x = Math.round(px(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, M.t); ctx.lineTo(x, M.t + ph); ctx.stroke();
+    ctx.fillText(tickLabel(v, xt.step, xAbs), x, M.t + ph + 6);
+  });
+  const yt = niceTicks(ymin, ymax, Math.max(3, Math.floor(ph / 60)));
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  yt.ticks.forEach((v) => {
+    const y = Math.round(py(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(M.l, y); ctx.lineTo(M.l + pw, y); ctx.stroke();
+    ctx.fillText(tickLabel(v, yt.step, ymax), M.l - 6, y);
+  });
+  // zero line
+  ctx.strokeStyle = "#c7ccd3";
+  ctx.beginPath(); ctx.moveTo(M.l, Math.round(py(0)) + 0.5); ctx.lineTo(M.l + pw, Math.round(py(0)) + 0.5); ctx.stroke();
+  // frame
+  ctx.strokeStyle = "#9aa1ab";
+  ctx.strokeRect(M.l + 0.5, M.t + 0.5, pw, ph);
+  // axis labels
+  ctx.fillStyle = "#1f2937";
+  ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+  ctx.fillText(xmode === "H" ? "H (T)" : "1/H (1/T)", M.l + pw / 2, Ht - 4);
+  ctx.save();
+  ctx.translate(14, M.t + ph / 2); ctx.rotate(-Math.PI / 2);
+  ctx.textBaseline = "middle";
+  ctx.fillText("Amplitude (arb. units)", 0, 0);
+  ctx.restore();
+
+  // data
+  ctx.save();
+  ctx.beginPath(); ctx.rect(M.l, M.t, pw, ph); ctx.clip();
+  const series = (getY, color, width, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    const cols = Math.ceil(pw);
+    if (N <= 4 * cols) {
+      for (let i = 0; i < N; i++) {
+        const x = px(toX(H[i])), y = py(getY(i));
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+    } else { // min/max decimation per pixel column
+      const mn = new Float64Array(cols + 1).fill(Infinity);
+      const mx = new Float64Array(cols + 1).fill(-Infinity);
+      for (let i = 0; i < N; i++) {
+        const c = Math.round((toX(H[i]) - xmin) / (xmax - xmin) * cols);
+        if (c < 0 || c > cols) continue;
+        const v = getY(i);
+        if (v < mn[c]) mn[c] = v;
+        if (v > mx[c]) mx[c] = v;
+      }
+      let started = false;
+      for (let c = 0; c <= cols; c++) {
+        if (mx[c] < mn[c]) continue;
+        const x = M.l + c;
+        if (!started) { ctx.moveTo(x, py(mx[c])); started = true; } else ctx.lineTo(x, py(mx[c]));
+        ctx.lineTo(x, py(mn[c]));
+      }
+    }
+    ctx.stroke();
+  };
+  if (showEnv) {
+    series((i) => E[i], "rgba(107,114,128,0.8)", 1, [5, 4]);
+    series((i) => -E[i], "rgba(107,114,128,0.8)", 1, [5, 4]);
+  }
+  series((i) => A[i], "#2563eb", 1.2);
+  ctx.restore();
+}
+
+// cursor readout
+const vline = $("vline");
+canvas.addEventListener("mousemove", (ev) => {
+  if (!sim || !view) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = ev.clientX - rect.left;
+  if (mx < M.l || mx > M.l + view.pw) { vline.style.display = "none"; $("readout").innerHTML = "&nbsp;"; return; }
+  const x = view.xmin + (mx - M.l) / view.pw * (view.xmax - view.xmin);
+  const hT = view.xmode === "H" ? x : 1 / x;
+  const inv = 1 / (hT * 1e4);
+  let i = Math.round((sim.invA - inv) / (sim.invA - sim.invB) * (sim.N - 1));
+  i = Math.max(0, Math.min(sim.N - 1, i));
+  const h = sim.H[i] / 1e4;
+  vline.style.display = "block";
+  vline.style.left = (canvas.offsetLeft + mx) + "px";
+  vline.style.top = (canvas.offsetTop + M.t) + "px";
+  vline.style.height = view.ph + "px";
+  $("readout").textContent =
+    `H = ${h.toFixed(4)} T   1/H = ${(1 / h).toFixed(5)} 1/T   amp = ${sim.A[i].toPrecision(5)}   |envelope| = ${sim.E[i].toPrecision(5)}`;
+});
+canvas.addEventListener("mouseleave", () => { vline.style.display = "none"; $("readout").innerHTML = "&nbsp;"; });
+
+// export
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+}
+$("s_csv").addEventListener("click", () => {
+  if (!sim) return;
+  const p = {};
+  for (const id in simEl) p[id] = simEl[id].text.value;
+  const lines = [
+    `# dHvA simulation: F=${p.freq} Oe, m*=${p.mstar}, T=${p.temp} K, TD=${p.TD} K, h=${p.modu} Oe, ` +
+    `detection=${$("s_bess").value === "0" ? "none" : "J" + $("s_bess").value}, g=${p.g}, RS=${$("s_rs").checked}, ` +
+    `gamma=${p.gamma}, delta=${$("s_delta").selectedOptions[0].text}`,
+    "H_T,invH_1perT,amp,envelope",
+  ];
+  for (let i = 0; i < sim.N; i++) {
+    const h = sim.H[i] / 1e4;
+    lines.push(`${h.toPrecision(10)},${(1 / h).toPrecision(10)},${sim.A[i].toPrecision(8)},${sim.E[i].toPrecision(8)}`);
+  }
+  download(new Blob([lines.join("\n")], { type: "text/csv" }), "dHvA_sim.csv");
+});
+$("s_png").addEventListener("click", () => {
+  canvas.toBlob((b) => b && download(b, "dHvA_sim.png"), "image/png");
+});
+
+window.addEventListener("resize", () => draw());
+
+// ---------------- init ----------------
+updateMod();
+fsUpdate("F");
+runSim();
+</script>
+</body>
+</html>
